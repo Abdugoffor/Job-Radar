@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"html"
 	"jobradar/internal/vacancy/model"
 	"jobradar/internal/vacancy/service"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -52,16 +54,60 @@ func TestZeroResultsStillShowSiteCount(t *testing.T) {
 }
 
 func TestResultMessagesKeepsPagination(t *testing.T) {
-	r := snapshot{Result: model.Result{Jobs: make([]model.Job, pageSize+1), LinkedInChecked: true}}
+	r := snapshot{Result: model.Result{Jobs: make([]model.Job, 11)}}
 	first := resultMessages("3", 0, r)
 	second := resultMessages("3", 1, r)
-	if len(first) != pageSize+1 || len(second) != 2 {
+	if len(first) != 11 || len(second) != 2 {
 		t.Fatalf("unexpected page lengths: %d and %d", len(first), len(second))
 	}
 	if next := first[len(first)-1].buttons[0][0].Data; next != "page:3:1" {
 		t.Fatalf("next button = %s", next)
 	}
-	if previous := second[1].buttons[0][0].Data; previous != "page:3:0" || !strings.HasPrefix(second[1].text, "<b>5.") {
+	if previous := second[1].buttons[0][0].Data; previous != "page:3:0" || !strings.HasPrefix(second[1].text, "<b>11.") {
 		t.Fatalf("unexpected second page: %+v", second)
+	}
+}
+
+func TestResultMessagesShowLinkedInSearch(t *testing.T) {
+	query := "golang Russia site:linkedin.com/jobs/view/"
+	r := snapshot{Result: model.Result{LinkedInQueries: []string{query}, Jobs: make([]model.Job, 11)},
+		filter: service.Filter{Tech: "Go", Country: model.Russia}}
+	first := resultMessages("1", 0, r)[0]
+	if !strings.Contains(first.text, "Brave Search") || !strings.Contains(first.text, "<code>"+html.EscapeString(query)+"</code>") {
+		t.Fatalf("unexpected first page summary: %s", first.text)
+	}
+	if second := resultMessages("1", 1, r)[0]; strings.Contains(second.text, "<code>") {
+		t.Fatalf("unexpected second page summary: %s", second.text)
+	}
+
+	link := first.buttons[0][0]
+	u, err := url.Parse(link.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := u.Query()
+	keywords := params.Get("keywords")
+	if keywords != "golang" || !strings.Contains(first.text, "<code>golang</code>") ||
+		params.Get("location") != "Russia" || params.Get("f_WT") != "2" || !strings.Contains(link.Text, "Remote") {
+		t.Fatalf("unexpected LinkedIn link: %q, %+v", first.text, link)
+	}
+}
+
+func TestCompanySearchOffersSeparateLinkedInLinks(t *testing.T) {
+	r := snapshot{filter: service.Filter{Company: "uzum"}}
+	first := resultMessages("1", 0, r)[0]
+	if len(first.buttons) != 3 || len(first.buttons[0]) != 2 || len(first.buttons[1]) != 2 {
+		t.Fatalf("unexpected LinkedIn buttons: %+v", first.buttons)
+	}
+	for i, keywords := range []string{"golang Uzum", "php Uzum"} {
+		if !strings.Contains(first.text, "<code>"+keywords+"</code>") {
+			t.Errorf("missing %q in %s", keywords, first.text)
+		}
+		for _, link := range first.buttons[i] {
+			u, err := url.Parse(link.URL)
+			if err != nil || u.Query().Get("keywords") != keywords {
+				t.Errorf("unexpected search URL: %s", link.URL)
+			}
+		}
 	}
 }

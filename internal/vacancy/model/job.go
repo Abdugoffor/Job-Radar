@@ -35,7 +35,7 @@ type Result struct {
 	Title           string
 	Jobs            []Job
 	SitesChecked    int
-	LinkedInChecked bool
+	LinkedInQueries []string
 	Warnings        []string
 	At              time.Time
 }

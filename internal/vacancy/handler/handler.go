@@ -240,7 +240,7 @@ func location(j model.Job, countryFilter model.Country) string {
 	return country + " · " + j.Location
 }
 
-const pageSize = 4
+const pageSize = 10
 
 func resultSummary(r snapshot, n, pages int) string {
 	var message strings.Builder
@@ -251,6 +251,12 @@ func resultSummary(r snapshot, n, pages int) string {
 	}
 	if n == 0 && len(r.Warnings) > 0 {
 		message.WriteString("\nAyrim manbalar to‘liq tekshirilmadi.")
+	}
+	if n == 0 && len(r.LinkedInQueries) > 0 {
+		message.WriteString("\n\n<b>LinkedIn Jobs · Brave Search so‘rovlari</b>")
+		for _, query := range r.LinkedInQueries {
+			fmt.Fprintf(&message, "\n<code>%s</code>", html.EscapeString(query))
+		}
 	}
 	return message.String()
 }
@@ -292,16 +298,27 @@ func resultMessages(id string, n int, r snapshot) []resultMessage {
 		nav = append(nav, telegram.Button{Text: "Keyingi ▶", Data: fmt.Sprintf("page:%s:%d", id, n+1)})
 	}
 	nav = append(nav, telegram.Button{Text: "Menyu", Data: "menu"})
-	if n == 0 && !r.LinkedInChecked {
+	if n == 0 {
 		company, _ := repository.FindCompany(r.filter.Company)
-		var links []telegram.Button
-		for _, country := range []model.Country{model.Uzbekistan, model.Russia} {
-			if r.filter.Country == "" || country == r.filter.Country {
-				links = append(links, telegram.Button{Text: "LinkedIn · " + country.Label(),
-					URL: repository.LinkedInSearchURL(country, r.filter.Tech, company)})
+		messages[0].text += "\n\n<b>LinkedIn Jobs’da ochish</b>"
+		for _, tech := range r.filter.Technologies() {
+			messages[0].text += "\n<code>" + html.EscapeString(repository.LinkedInKeywords(tech, company)) + "</code>"
+			var links []telegram.Button
+			for _, country := range []model.Country{model.Uzbekistan, model.Russia} {
+				if r.filter.Country != "" && country != r.filter.Country {
+					continue
+				}
+				label := tech + " · " + country.Label()
+				if country == model.Russia {
+					label += " · Remote"
+				}
+				links = append(links, telegram.Button{Text: label,
+					URL: repository.LinkedInSearchURL(country, tech, company)})
+			}
+			if len(links) > 0 {
+				messages[0].buttons = append(messages[0].buttons, links)
 			}
 		}
-		messages[0].buttons = [][]telegram.Button{links}
 	}
 	last := &messages[len(messages)-1]
 	last.buttons = append(last.buttons, nav)

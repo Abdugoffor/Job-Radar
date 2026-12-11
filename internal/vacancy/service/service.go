@@ -22,6 +22,13 @@ type Filter struct {
 	Company string
 }
 
+func (f Filter) Technologies() []string {
+	if f.Tech != "" {
+		return []string{f.Tech}
+	}
+	return []string{"Go", "PHP"}
+}
+
 func New(repo *repository.Repository) *Service {
 	return &Service{repo: repo, sources: make(map[string]*sourceResult)}
 }
@@ -69,6 +76,7 @@ func (s *Service) sourceJobs(key string, run func() ([]model.Job, error)) ([]mod
 func (s *Service) Search(filter Filter) model.Result {
 	r := s.repo
 	company, _ := repository.FindCompany(filter.Company)
+	var result model.Result
 	type task struct {
 		name string
 		site string
@@ -76,11 +84,7 @@ func (s *Service) Search(filter Filter) model.Result {
 		run  func() ([]model.Job, error)
 	}
 	var tasks []task
-	techs := []string{"Go", "PHP"}
-	if filter.Tech != "" {
-		techs = []string{filter.Tech}
-	}
-	for _, tech := range techs {
+	for _, tech := range filter.Technologies() {
 		if filter.Country != model.Russia {
 			tasks = append(tasks, task{"hh.uz " + tech, "hh.uz", "hh.uz:" + tech, func() ([]model.Job, error) { return r.HH("97", tech) }})
 			if filter.Company == "" || filter.Company == "alif" {
@@ -94,6 +98,7 @@ func (s *Service) Search(filter Filter) model.Result {
 			for _, country := range []model.Country{model.Uzbekistan, model.Russia} {
 				if filter.Country == "" || country == filter.Country {
 					name := repository.LinkedInSource + " " + country.Label() + " " + tech
+					result.LinkedInQueries = append(result.LinkedInQueries, repository.LinkedInQuery(country, tech, company))
 					tasks = append(tasks, task{name, repository.LinkedInSource, name + ":" + company.ID, func() ([]model.Job, error) {
 						return r.LinkedIn(country, tech, company)
 					}})
@@ -148,7 +153,6 @@ func (s *Service) Search(filter Filter) model.Result {
 			out <- batch{jobs, warning, checked}
 		}()
 	}
-	var result model.Result
 	unique := map[string]model.Job{}
 	seenHH := map[string]bool{}
 	checkedSites := map[string]bool{}
@@ -213,7 +217,6 @@ func (s *Service) Search(filter Filter) model.Result {
 			result.SitesChecked++
 		}
 	}
-	result.LinkedInChecked = checkedSites[repository.LinkedInSource]
 	sort.Slice(result.Jobs, func(i, j int) bool {
 		a, b := result.Jobs[i], result.Jobs[j]
 		if Rank(a) != Rank(b) {

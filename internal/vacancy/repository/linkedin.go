@@ -12,13 +12,13 @@ const LinkedInSource = "LinkedIn Jobs"
 
 var linkedInPath = regexp.MustCompile(`^/jobs/view/(?:[^/]+-)?([0-9]+)/?$`)
 
+func LinkedInQuery(country model.Country, tech string, company Company) string {
+	return LinkedInKeywords(tech, company) + " " + linkedInLocation(country) + " site:linkedin.com/jobs/view/"
+}
+
 func (a *Repository) LinkedIn(country model.Country, tech string, company Company) ([]Job, error) {
-	location := "(Uzbekistan OR Tashkent OR Узбекистан OR Ташкент)"
-	if country == model.Russia {
-		location = "(Russia OR Россия OR Москва) (remote OR удаленно OR удалённо)"
-	}
 	query := url.Values{
-		"q":     {"site:linkedin.com/jobs/view/ " + linkedInKeywords(tech, company) + " " + location},
+		"q":     {LinkedInQuery(country, tech, company)},
 		"count": {"20"}, "freshness": {"pm"}, "text_decorations": {"false"},
 	}
 	var jobs []Job
@@ -49,32 +49,24 @@ func (a *Repository) LinkedIn(country model.Country, tech string, company Compan
 	return jobs, nil
 }
 
-func linkedInKeywords(tech string, company Company) string {
-	words := "(Golang OR \"Go developer\" OR PHP OR Laravel)"
+func LinkedInKeywords(tech string, company Company) string {
 	if tech == "Go" {
-		words = "(Golang OR \"Go developer\" OR \"Go разработчик\")"
-	} else if tech == "PHP" {
-		words = "(PHP OR Laravel OR Symfony)"
+		tech = "golang"
 	}
-	if company.Name != "" {
-		names := []string{strconv.Quote(company.Name)}
-		for _, alias := range company.Aliases {
-			names = append(names, strconv.Quote(alias))
-		}
-		if strings.Contains(company.Name, "/") {
-			for _, name := range strings.Split(company.Name, "/") {
-				names = append(names, strconv.Quote(strings.TrimSpace(name)))
-			}
-		}
-		words += " (" + strings.Join(names, " OR ") + ")"
+	name, _, _ := strings.Cut(company.Name, " / ")
+	return strings.TrimSpace(strings.ToLower(tech) + " " + name)
+}
+
+func linkedInLocation(country model.Country) string {
+	if country == model.Russia {
+		return "Russia"
 	}
-	return words
+	return "Uzbekistan"
 }
 
 func LinkedInSearchURL(country model.Country, tech string, company Company) string {
-	params := url.Values{"keywords": {linkedInKeywords(tech, company)}, "location": {"Uzbekistan"}}
+	params := url.Values{"keywords": {LinkedInKeywords(tech, company)}, "location": {linkedInLocation(country)}}
 	if country == model.Russia {
-		params.Set("location", "Russia")
 		params.Set("f_WT", "2")
 	}
 	return "https://www.linkedin.com/jobs/search/?" + params.Encode()
@@ -101,7 +93,7 @@ func linkedInJob(entry braveResult, u *url.URL, id string, country model.Country
 	title, employer, location := linkedInHeading(heading)
 	desc := plain(entry.Description)
 	if !isRole(title) || closeRE.MatchString(heading+"\n"+desc) ||
-		has(desc, "no longer accepting applications", "no longer available", "position has been filled") {
+		has(desc, "no longer accepting applications", "no longer available", "position has been filled", "заявки на эту вакансию больше не принимаются") {
 		return Job{}, false
 	}
 	language := languages(title)
@@ -131,6 +123,11 @@ func linkedInJob(entry braveResult, u *url.URL, id string, country model.Country
 }
 
 func linkedInHeading(heading string) (title, company, location string) {
+	if employer, hiring, ok := strings.Cut(heading, " нанимает на должность «"); ok {
+		if role, city, ok := strings.Cut(hiring, "» в регионе "); ok {
+			return role, strings.TrimPrefix(employer, "Компания "), city
+		}
+	}
 	if employer, hiring, ok := strings.Cut(heading, " hiring "); ok {
 		company = employer
 		if i := strings.LastIndex(hiring, " in "); i >= 0 {

@@ -64,7 +64,9 @@ Botdagi **Manbalar** tugmasi yoki `/sources` buyrug‘i sozlangan manbalarni ko�
 | `TG_CHANNELS` | Vergul bilan ajratilgan Telegram kanallari |
 | `TG_LOOKBACK_DAYS` | Telegram qidiruv oralig‘i. Standart 60 kun. `0` ochiq tarixning hammasini tekshiradi. |
 | `HH_API_TOKEN` | HeadHunter API’ni yoqadi. Bot ochiq sayt sahifalari va RSS orqali ham qidira oladi. |
-| `BRAVE_API_KEY` | LinkedIn Jobs’dagi indekslangan e’lonlar va tanilgan saytlarning havolalarini qidiradi. Kalit bo‘sh bo‘lsa, bot LinkedIn qidiruvini ochadigan tugma beradi. |
+| `BRAVE_API_KEY` | LinkedIn Jobs’dagi indekslangan e’lonlar va tanilgan saytlarning havolalarini qidiradi. |
+
+Natijalarning birinchi sahifasida LinkedIn Jobs qidiruvini ochadigan tugmalar bor. Qidiruv kalit so‘zi `golang` yoki `php`. Rossiya uchun LinkedIn’ning **Remote** filtri qo‘llanadi.
 
 Telegram va LinkedIn indeksidan olingan, faolligi tasdiqlanmagan e’lonlar botda belgilab ko‘rsatiladi.
 
