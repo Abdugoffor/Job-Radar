@@ -61,3 +61,36 @@ func TestTelegramRefreshReusesOlderHistory(t *testing.T) {
 		t.Fatal("new vacancy was not added")
 	}
 }
+
+func TestTelegramUzbekHiring(t *testing.T) {
+	t.Setenv("TG_LOOKBACK_DAYS", "60")
+	a := New("test")
+	a.client.Transport = mockTransport(func(req *http.Request) (*http.Response, error) {
+		var page strings.Builder
+		for i, post := range []string{
+			"#php #laravel #fullstack #backend<br>Davlat tashkiloti o‘z jamoasiga Fullstack PHP / Laravel dasturchi (Middle+) izlamoqda!<br>Manzil: Toshkent shahri<br>Ish vaqti: Full-time, 6 kunlik ish haftasi<br>Maosh: 2000$ dan boshlab",
+			"Toshkent, PHP dasturchi kerak",
+			"PHP Developer, Toshkent<br>Talablar: Laravel<br>Majburiyatlar: API yaratish",
+			"Toshkent, PHP dasturchi ish izlamoqda",
+			"Toshkent, PHP dasturchi uchun kurs",
+		} {
+			fmt.Fprintf(&page, `<div data-post="UzDev_Jobs/%d"><div class="tgme_widget_message_text">%s</div><time datetime="%s"></time></div>`, i+1, post, time.Now().UTC().Format(time.RFC3339))
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(page.String()))}, nil
+	})
+	jobs, err := a.Telegram("uzdev_jobs")
+	if err != nil || len(jobs) != 3 {
+		t.Fatalf("jobs=%v err=%v", jobs, err)
+	}
+	want := map[string]string{
+		"https://t.me/UzDev_Jobs/1": "Davlat tashkiloti o‘z jamoasiga Fullstack PHP / Laravel dasturchi (Middle+) izlamoqda!",
+		"https://t.me/UzDev_Jobs/2": "Toshkent, PHP dasturchi kerak",
+		"https://t.me/UzDev_Jobs/3": "PHP Developer, Toshkent",
+	}
+	for _, j := range jobs {
+		if title, ok := want[j.URL]; !ok || j.Title != title || j.Lang != "PHP" || j.Location != "Toshkent" {
+			t.Errorf("unexpected job: %+v", j)
+		}
+		delete(want, j.URL)
+	}
+}

@@ -152,7 +152,7 @@ func (a *Repository) telegramPages(channel string, stopAt int, cutoff time.Time)
 			if l == "" || !isRole(desc) || closeRE.MatchString(desc) || has(desc, "ищу работу", "ищу стажировку", "looking for a job", "резюме кандидата") {
 				continue
 			}
-			if !has(desc, "ваканси", "vacancy", "hiring", "ищем", "требуется", "ищет", "vakansiya", "вакансия", "#job", "#работа", "на работу") {
+			if !telegramHiring(desc) {
 				continue
 			}
 			country, city := telegramLocation(desc)
@@ -160,7 +160,20 @@ func (a *Repository) telegramPages(channel string, stopAt int, cutoff time.Time)
 			if country == "" || country == model.Russia && format != model.Online {
 				continue
 			}
-			title := cut(compact(strings.SplitN(desc, "\n", 2)[0]), 110)
+			title := ""
+			for _, line := range strings.Split(desc, "\n") {
+				tagsOnly := true
+				for _, word := range strings.Fields(line) {
+					if !strings.HasPrefix(word, "#") {
+						tagsOnly = false
+						break
+					}
+				}
+				if !tagsOnly {
+					title = cut(compact(line), 110)
+					break
+				}
+			}
 			if title == "" {
 				title = l + " developer"
 			}
@@ -210,4 +223,15 @@ func companyFromPost(desc string) string {
 		}
 	}
 	return ""
+}
+
+func telegramHiring(desc string) bool {
+	if has(desc, "ish izlamoqda", "ish izlayman", "ish qidiryapman", "ish qidirmoqda", "ish joyi kerak") {
+		return false
+	}
+	return has(desc, "ваканси", "vacancy", "hiring", "ищем", "требуется", "ищет", "vakansiya", "#job", "#работа", "на работу",
+		"izlamoqda", "izlaymiz", "izlanmoqda", "qidirilmoqda", "qidiramiz", "qidirmoqda", "qidiryapmiz",
+		"ishga taklif", "ishga qabul qilamiz", "dasturchi kerak", "developer kerak", "jamoamizga qo‘shiling", "jamoamizga qo'shiling") ||
+		has(desc, "talablar") && has(desc, "majburiyatlar", "vazifalar", "maosh") ||
+		has(desc, "maosh") && has(desc, "ish vaqti", "tajriba")
 }
